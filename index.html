@@ -932,7 +932,7 @@
         <h2>📸 你的圣诞星光贺卡图</h2>
         <button class="close-x" data-close="snapshotModal">×</button>
       </div>
-      <p class="sub">📱 <b>微信/手机端</b>：请直接<b>长按下方图片</b>保存到相册发朋友圈。<br />💻 <b>电脑端</b>：可直接点下方按钮下载原图。</p>
+      <p class="sub">✨ 右下角已自动印上你的<b>圣诞树专属二维码</b>，发朋友圈朋友长按大图就能直接扫码进树挂祝福！<br />📱 <b>微信/手机端</b>：请直接<b>长按下方图片</b>保存到相册。💻 <b>电脑端</b>：点下方按钮下载。</p>
       <img id="snapshotImg" class="snapshot-preview-img" alt="圣诞贺卡预览图" />
       <div class="modal-actions">
         <button class="btn" data-close="snapshotModal">关闭</button>
@@ -2391,7 +2391,25 @@
         }
       });
 
-      // WeChat-Friendly Snapshot Generator (Shows <img> for Long-Press Save + PC Download)
+      // WeChat-Friendly Snapshot Generator (with embedded offline QR code for Moments long-press scan!)
+      const SHARE_QR_DATA_URI = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQAAAAEAAQMAAABmvDolAAAABlBMVEX///8AAABVwtN+AAAACXBIWXMAAA7EAAAOxAGVKw4bAAACE0lEQVRogeWZPZaDMAyE5UdB6SNwFI5mjsZRfARKCh5ajcYOSdqtYrnYF5wvKSbS6GdF/n1Wxbmfi8Ue96Li93qNAmx2mRyYT8lal7ruIkUUV1MgoKimO10A8pGrK2Wf0mQyDQfYg54eD9X+lC0qYO/zVLF4iAh4XiBgZNYD/rCvHjCfifPrAG3QdLiYF0h/E+fbJ0cH2rEf39Li8YciX2d0wPNCWznIh9nDsksX6hoGQKbL3cre4WUP1d/S/05EYgDmBUqlpnPGqyrwQXHTwBcEAYSa3GaJZpP5QFboji6olYMxAKSAJT+7Xqa/qWC50i+DAP5AoSwv3CBQIjaUxUSHGAIo2nt708Gj3g8zgV8QA9jECWv2zqwQijp9lIPxAXSDL68wwHt/Q9Slau3i7wOe6S8d0Oyh6dX3shgCWClJ4qjn/tCb3l4WQwDuBRQKI6+VAw+XTZ92cARghfGrh4Ni1MOsR3M0IaZIQOEvD+JAPVjUhfrYaIUAmBeImHy8CZV6wAwCqLSDGQejvSNySwoFiLQKyE1PlWcQnvpC++eBdlD/Z/jgwpFWueaawgDw/tbvzCe7oHX3UviaeWMACJh0c6MFobSyGXz8YQygtP9foPxnn3GwsHZ1mDihAAjVZt4VecHRfgoHXNhoHU0oBEzveUcBhCMOmvvs7R5XHH0DEgWgDfqMg3h4zbx9xREE+Pf5A4LpREToXfRyAAAAAElFTkSuQmCC';
+      const qrImage = new Image();
+      qrImage.src = SHARE_QR_DATA_URI;
+
+      function drawRoundedRect(context, x, y, w, h, r) {
+        context.beginPath();
+        context.moveTo(x + r, y);
+        context.lineTo(x + w - r, y);
+        context.quadraticCurveTo(x + w, y, x + w, y + r);
+        context.lineTo(x + w, y + h - r);
+        context.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        context.lineTo(x + r, y + h);
+        context.quadraticCurveTo(x, y + h, x, y + h - r);
+        context.lineTo(x, y + r);
+        context.quadraticCurveTo(x, y, x + r, y);
+        context.closePath();
+      }
+
       let latestSnapshotDataUrl = '';
       function wrapText(context, text, maxWidth) {
         const result = [];
@@ -2419,7 +2437,7 @@
         g.drawImage(canvas, 0, 0);
         g.scale(DPR, DPR);
 
-        const padX = Math.min(34, W * 0.06);
+        const padX = Math.min(34, W * 0.055);
         g.fillStyle = theme.accent;
         g.font = '600 11px Georgia, serif';
         g.fillText('WINTER SOLSTICE · 2026', padX, 40);
@@ -2452,13 +2470,56 @@
         g.font = 'italic 12px "PingFang SC", "Microsoft YaHei", sans-serif';
         g.textAlign = 'right';
         g.fillText(document.getElementById('displayFrom').textContent, padX + boxW - 14, 186);
-
-        // Bottom watermark stamp
-        g.textAlign = 'center';
-        g.fillStyle = 'rgba(255, 244, 224, 0.78)';
-        g.font = '500 13px "PingFang SC", "Microsoft YaHei", sans-serif';
-        g.fillText(`🎄 已有 ${wishes.length} 颗圣诞星愿在这棵树上点亮 · Merry Christmas`, W / 2, H - 24);
         g.textAlign = 'left';
+
+        // Bottom-right luxury QR badge card (WeChat long-press scannable!)
+        const isNarrow = W < 500;
+        const qrSize = isNarrow ? 82 : 106;
+        const qzPad = 7;
+        const cardPad = 10;
+        const cardW = qrSize + (qzPad + cardPad) * 2;
+        const cardH = cardW + 20;
+        const cardX = W - cardW - (isNarrow ? 16 : 26);
+        const cardY = H - cardH - (isNarrow ? 18 : 24);
+
+        g.save();
+        drawRoundedRect(g, cardX, cardY, cardW, cardH, 14);
+        g.fillStyle = 'rgba(8, 14, 30, 0.82)';
+        g.fill();
+        g.lineWidth = 1.2;
+        g.strokeStyle = hexToRgba(theme.accent, 0.58);
+        g.stroke();
+
+        // Pure white quiet-zone box behind QR for instant WeChat scan recognition
+        const whiteX = cardX + cardPad;
+        const whiteY = cardY + cardPad;
+        const whiteSize = qrSize + qzPad * 2;
+        drawRoundedRect(g, whiteX, whiteY, whiteSize, whiteSize, 8);
+        g.fillStyle = '#ffffff';
+        g.fill();
+
+        if (qrImage.complete && qrImage.naturalWidth > 0) {
+          g.imageSmoothingEnabled = false;
+          g.drawImage(qrImage, whiteX + qzPad, whiteY + qzPad, qrSize, qrSize);
+          g.imageSmoothingEnabled = true;
+        }
+
+        g.textAlign = 'center';
+        g.fillStyle = theme.accent;
+        g.font = `600 ${isNarrow ? 10 : 11}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+        g.fillText('长按扫码挂祝福', cardX + cardW / 2, cardY + cardH - 9);
+        g.restore();
+
+        // Bottom-left caption stamp (safely avoids QR card on narrow phones)
+        g.save();
+        g.textAlign = 'left';
+        g.fillStyle = 'rgba(255, 248, 232, 0.9)';
+        g.font = `600 ${isNarrow ? 12 : 14}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+        g.fillText(`🎄 已有 ${wishes.length} 颗圣诞星愿点亮`, padX, H - (isNarrow ? 42 : 48));
+        g.fillStyle = 'rgba(255, 244, 224, 0.66)';
+        g.font = `400 ${isNarrow ? 11 : 12}px "PingFang SC", "Microsoft YaHei", sans-serif`;
+        g.fillText('360° 交互 · 听八音盒 · 实时同步祝福', padX, H - (isNarrow ? 23 : 27));
+        g.restore();
 
         latestSnapshotDataUrl = out.toDataURL('image/png');
         document.getElementById('snapshotImg').src = latestSnapshotDataUrl;
