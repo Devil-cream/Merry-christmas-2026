@@ -753,7 +753,107 @@
       transform: translateX(-50%) translateY(0);
     }
 
+    /* =========================
+       Upper-Sky Starlight Wish Danmaku
+       ========================= */
+    .danmaku-layer {
+      position: fixed;
+      top: calc(max(18px, env(safe-area-inset-top)) + 64px);
+      left: 0;
+      right: 0;
+      height: 112px;
+      z-index: 8;
+      pointer-events: none;
+      overflow: hidden;
+      transition: opacity 0.45s ease;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.85) 7%, #000 15%, #000 85%, rgba(0, 0, 0, 0.85) 93%, transparent 100%);
+      mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.85) 7%, #000 15%, #000 85%, rgba(0, 0, 0, 0.85) 93%, transparent 100%);
+    }
+
+    .danmaku-layer.muted {
+      opacity: 0;
+    }
+
+    .danmaku-item {
+      position: absolute;
+      left: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 13px 5px 10px;
+      border-radius: 999px;
+      background: rgba(10, 17, 36, 0.34);
+      border: 1px solid rgba(255, 232, 185, 0.2);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+      color: rgba(255, 248, 235, 0.9);
+      font-size: 12.5px;
+      line-height: 1.25;
+      letter-spacing: 0.015em;
+      white-space: nowrap;
+      max-width: min(320px, 74vw);
+      overflow: hidden;
+      pointer-events: none;
+      will-change: transform, opacity;
+      animation-name: danmakuDrift;
+      animation-timing-function: linear;
+      animation-fill-mode: forwards;
+    }
+
+    .danmaku-item.fresh {
+      background: rgba(24, 30, 54, 0.5);
+      border-color: rgba(246, 211, 139, 0.56);
+      box-shadow: 0 0 18px rgba(246, 211, 139, 0.28), 0 4px 16px rgba(0, 0, 0, 0.28);
+    }
+
+    .danmaku-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .danmaku-author {
+      color: var(--accent);
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    .danmaku-msg {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    @keyframes danmakuDrift {
+      0% {
+        transform: translate3d(var(--dm-start, 100vw), 0, 0);
+        opacity: 0;
+      }
+      6% {
+        opacity: 0.96;
+      }
+      93% {
+        opacity: 0.96;
+      }
+      100% {
+        transform: translate3d(var(--dm-end, -420px), 0, 0);
+        opacity: 0;
+      }
+    }
+
     @media (max-width: 720px) {
+      .danmaku-layer {
+        top: calc(max(14px, env(safe-area-inset-top)) + 150px);
+        height: 70px;
+      }
+      .danmaku-item {
+        font-size: 11.5px;
+        padding: 4px 11px 4px 8px;
+        gap: 6px;
+        max-width: 76vw;
+      }
       .greeting-overlay {
         top: max(14px, env(safe-area-inset-top));
         left: 14px;
@@ -828,6 +928,9 @@
     <div class="hint-badge">拖拽旋转 · 滚轮/双指缩放 · 点击发光大星看祝福 · 双击天空放烟花</div>
   </div>
 
+  <!-- Upper-Sky Starlight Wish Danmaku -->
+  <div class="danmaku-layer" id="danmakuLayer" aria-hidden="true"></div>
+
   <!-- Live Rotating Wish Ticker -->
   <div class="wish-ticker" id="wishTicker" title="点击查看全部祝福">
     <span class="wish-ticker-star" id="tickerDot" style="color: #ffe28a; background: #ffe28a;"></span>
@@ -851,6 +954,7 @@
     <div class="dock-sep"></div>
 
     <button class="btn" id="btnMorph" title="星海散开与聚拢特效">✨ 星海</button>
+    <button class="btn active" id="btnDanmaku" title="开启/关闭上方星光祝福弹幕">💫 弹幕</button>
     <button class="btn" id="btnFirework" title="绽放圣诞烟花">🎆 烟花</button>
     <button class="btn" id="btnMusic" title="播放/静音八音盒旋律">🎵 音乐</button>
     <button class="btn" id="btnSnapshot" title="生成可长按保存的高清贺卡图">📸 存图</button>
@@ -2173,11 +2277,129 @@
         }
       }, 4500);
 
+      // ============================================================
+      // Upper-Sky Starlight Wish Danmaku (Sparse & Non-Intrusive)
+      // ============================================================
+      const danmakuLayer = document.getElementById('danmakuLayer');
+      const btnDanmaku = document.getElementById('btnDanmaku');
+      let danmakuEnabled = true;
+      let danmakuCursor = 0;
+      let danmakuBooted = false;
+      let lastDanmakuLane = -1;
+      const laneFreeAt = [0, 0, 0];
+
+      function getDanmakuLaneCount() {
+        return window.innerWidth <= 720 ? 2 : 3;
+      }
+
+      function getMaxActiveDanmaku() {
+        return window.innerWidth <= 720 ? 3 : 4;
+      }
+
+      function pickDanmakuLane(force = false) {
+        const count = getDanmakuLaneCount();
+        const now = Date.now();
+        const candidates = [];
+        for (let i = 0; i < count; i++) {
+          if (now >= laneFreeAt[i]) candidates.push(i);
+        }
+        if (candidates.length > 0) {
+          const nonRepeat = candidates.filter(i => i !== lastDanmakuLane);
+          const pool = nonRepeat.length > 0 ? nonRepeat : candidates;
+          return pool[Math.floor(Math.random() * pool.length)];
+        }
+        if (!force) return -1;
+        let best = 0;
+        for (let i = 1; i < count; i++) {
+          if (laneFreeAt[i] < laneFreeAt[best]) best = i;
+        }
+        return best;
+      }
+
+      function launchDanmakuItem(wish, isFresh = false) {
+        if (!danmakuEnabled || !wish || !danmakuLayer) return;
+        if (document.hidden && !isFresh) return;
+        if (!isFresh && danmakuLayer.childElementCount >= getMaxActiveDanmaku()) return;
+
+        const lane = pickDanmakuLane(isFresh);
+        if (lane < 0) return;
+
+        const isMobile = window.innerWidth <= 720;
+        const laneSpacing = isMobile ? 33 : 35;
+        const topPx = 4 + lane * laneSpacing;
+        const col = (WISH_STAR_COLORS[wish.color_key] || WISH_STAR_COLORS.gold).hex;
+
+        const el = document.createElement('div');
+        el.className = `danmaku-item${(isFresh || wish.is_host) ? ' fresh' : ''}`;
+        el.style.top = `${topPx}px`;
+        el.innerHTML = `<span class="danmaku-dot" style="background:${col};box-shadow:0 0 8px ${col};"></span><span class="danmaku-author">${escapeHtml(wish.nickname)}：</span><span class="danmaku-msg">${escapeHtml(wish.message)}</span>`;
+
+        const vw = window.innerWidth;
+        const startX = vw + 24;
+        el.style.setProperty('--dm-start', `${startX}px`);
+        el.style.setProperty('--dm-end', `-380px`);
+        danmakuLayer.appendChild(el);
+
+        const actualW = Math.max(120, Math.min(340, el.offsetWidth || 200));
+        const endX = -(actualW + 40);
+        el.style.setProperty('--dm-end', `${endX}px`);
+
+        const totalDist = startX - endX;
+        const speedPxPerSec = isMobile ? (52 + Math.random() * 10) : (64 + Math.random() * 14);
+        const durationSec = Math.max(12, Math.min(26, totalDist / speedPxPerSec));
+        el.style.animationDuration = `${durationSec.toFixed(2)}s`;
+
+        const safeGapMs = ((actualW + (isMobile ? 160 : 240)) / speedPxPerSec) * 1000;
+        laneFreeAt[lane] = Date.now() + Math.max(4800, safeGapMs);
+        lastDanmakuLane = lane;
+
+        let removed = false;
+        const cleanup = () => {
+          if (removed) return;
+          removed = true;
+          if (el.parentNode) el.parentNode.removeChild(el);
+        };
+        el.addEventListener('animationend', cleanup, { once: true });
+        setTimeout(cleanup, Math.ceil((durationSec + 1.5) * 1000));
+      }
+
+      function tickDanmaku() {
+        if (!danmakuEnabled || document.hidden || wishes.length === 0) return;
+        const w = wishes[danmakuCursor % wishes.length];
+        danmakuCursor = (danmakuCursor + 1) % wishes.length;
+        launchDanmakuItem(w, false);
+      }
+
+      setInterval(tickDanmaku, 3200);
+
+      btnDanmaku.addEventListener('click', () => {
+        danmakuEnabled = !danmakuEnabled;
+        btnDanmaku.classList.toggle('active', danmakuEnabled);
+        danmakuLayer.classList.toggle('muted', !danmakuEnabled);
+        if (!danmakuEnabled) {
+          setTimeout(() => {
+            if (!danmakuEnabled) danmakuLayer.innerHTML = '';
+          }, 460);
+          showToast('🌙 已隐藏上方星光弹幕');
+        } else {
+          laneFreeAt.fill(0);
+          if (wishes.length > 0) tickDanmaku();
+          showToast('💫 已开启上方星光祝福弹幕');
+        }
+      });
+
       function onWishesUpdated() {
         document.getElementById('wishCountLabel').textContent = `${wishes.length} 颗星愿已点亮`;
         rebuildWishNodes();
         renderWishWall();
         updateTickerNow();
+        if (!danmakuBooted && wishes.length > 0) {
+          danmakuBooted = true;
+          setTimeout(() => tickDanmaku(), 500);
+          if (wishes.length > 1) {
+            setTimeout(() => tickDanmaku(), 3200);
+          }
+        }
       }
 
       function escapeHtml(str) {
@@ -2379,6 +2601,7 @@
           showToast(`🌟 ${nick} 的圣诞星愿已点亮在树上！`);
           tickerIdx = 0;
           updateTickerNow();
+          if (created) launchDanmakuItem(created, true);
         } catch (err) {
           if (err && err.message === 'WISH_LIMIT_OR_LOCKED') {
             showToast('🎄 星愿树已满 200 颗星愿或已进入纪念模式啦 ✨');
